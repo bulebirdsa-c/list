@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-dKAm9wpdtVLWtRC4oZAg4CwZ512cp3twqQ0RWHDCLKs='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>바탕화면달력</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Nanum+Myeongjo:wght@400;700;800&family=Nanum+Pen+Script&family=Jua&display=swap">
@@ -1060,6 +1061,15 @@ svg .f { fill: currentColor; stroke: none; }
         walk(root);
         return root.innerHTML.replace(/(<br>)+$/, "");
     }
+    function escHtml(s) {
+        return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+        }[c]));
+    }
     function hexToRgba(hex, a) {
         const h = hex.replace("#", "");
         const n = parseInt(h.length === 3 ? h.split("").map(c => c + c).join("") : h, 16);
@@ -1911,7 +1921,7 @@ svg .f { fill: currentColor; stroke: none; }
     });
     (function() {
         const $ = s => document.querySelector(s);
-        const VERSION = "2.1.3";
+        const VERSION = "2.1.4";
         const LS = {
             get(k, d) {
                 try {
@@ -2719,7 +2729,7 @@ svg .f { fill: currentColor; stroke: none; }
         buildSwatches($("#textSw"), TEXT_COLORS, "color");
         buildSwatches($("#hlSw"), HL_COLORS, "hl");
         function renderUsers() {
-            const html = cls => users.map(u => `<button class="urow${u.id === userId ? " on" : ""}" data-id="${u.id}"><span class="ic">${esc(u.name.slice(0, 1))}</span>${esc(u.name)}</button>`).join("");
+            const html = cls => users.map(u => `<button class="urow${u.id === userId ? " on" : ""}" data-id="${esc(u.id)}"><span class="ic">${esc(u.name.slice(0, 1))}</span>${esc(u.name)}</button>`).join("");
             $("#userList").innerHTML = html();
             $("#pickList").innerHTML = html();
             const cur = users.find(u => u.id === userId);
@@ -3283,7 +3293,7 @@ svg .f { fill: currentColor; stroke: none; }
         const newNoteId = () => "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
         const plainBody = h => {
             const d = document.createElement("div");
-            d.innerHTML = String(h || "").replace(/<br\s*\/?>/gi, "\n");
+            d.innerHTML = sanitize(h || "").replace(/<br\s*\/?>/gi, "\n");
             return d.textContent;
         };
         const noteParts = n => {
@@ -3322,7 +3332,7 @@ svg .f { fill: currentColor; stroke: none; }
         function noteCard(n) {
             const c = colorOf(n.color), p = noteParts(n);
             const body = n.locked ? '<span class="lockText">잠긴 메모</span>' : esc(p.rest);
-            return `<button class="nc" data-id="${n.id}" style="--bar:${c.bar};--bg:${c.bg}"><b>${n.locked ? ICON_LOCK : ""}<em>${esc(p.title) || "(제목 없음)"}</em></b><p>${body}</p><time>${fmtShort(n.m)}</time></button>`;
+            return `<button class="nc" data-id="${esc(n.id)}" style="--bar:${c.bar};--bg:${c.bg}"><b>${n.locked ? ICON_LOCK : ""}<em>${esc(p.title) || "(제목 없음)"}</em></b><p>${body}</p><time>${fmtShort(n.m)}</time></button>`;
         }
         function renderMemos() {
             const list = $("#memoList");
@@ -3343,7 +3353,7 @@ svg .f { fill: currentColor; stroke: none; }
                 list.className = "folder";
                 const row = (id, name, count, i) => {
                     const t = FOLDER_TINTS[i % FOLDER_TINTS.length];
-                    return `<button class="fd" data-folder="${id}" style="--fb:${t[0]};--fl:${t[1]}">${ICON_FOLDER}<span class="fn">${esc(name)}</span><span class="cnt">${count}</span></button>`;
+                    return `<button class="fd" data-folder="${esc(id)}" style="--fb:${t[0]};--fl:${t[1]}">${ICON_FOLDER}<span class="fn">${esc(name)}</span><span class="cnt">${count}</span></button>`;
                 };
                 const none = notes.filter(n => !memoDb.folders.some(f => f.id === n.folder)).length;
                 list.innerHTML = memoDb.folders.map((f, i) => row(f.id, f.name, notes.filter(n => n.folder === f.id).length, i)).join("") + row("none", "폴더 없음", none, memoDb.folders.length) + '<button id="addFolder">+ 새 폴더</button>' + `<button class="fd" data-folder="${ARCHIVE}" style="--fb:#e6e9ed;--fl:#b7c0ca">${ICON_ARCHIVE}<span class="fn">${ARCHIVE_NAME}</span><span class="cnt">${archived.length}</span></button>`;
@@ -3466,7 +3476,7 @@ svg .f { fill: currentColor; stroke: none; }
                 $("#inputTitle").textContent = title;
                 $("#inputHint").textContent = o.hint || "";
                 inp.type = o.secret ? "password" : "text";
-                inp.inputMode = o.secret ? "numeric" : "text";
+                inp.inputMode = "text";
                 inp.maxLength = o.max || 30;
                 inp.placeholder = o.ph || "";
                 inp.value = o.value || "";
@@ -3525,8 +3535,8 @@ svg .f { fill: currentColor; stroke: none; }
         async function askKey(title) {
             const v = await askInput(title, {
                 secret: true,
-                max: 4,
-                ph: "비밀번호 4자리"
+                max: 64,
+                ph: "비밀번호"
             });
             if (v == null) return null;
             try {
@@ -3539,19 +3549,19 @@ svg .f { fill: currentColor; stroke: none; }
         async function makePin() {
             const a = await askInput("잠금 비밀번호 만들기", {
                 secret: true,
-                max: 4,
-                ph: "숫자 4자리",
-                hint: "잊어버리면 잠긴 메모를 되살릴 수 없습니다."
+                max: 64,
+                ph: "영문+숫자 8자리 이상",
+                hint: "영문과 숫자를 섞어 8자리 이상. 잊어버리면 잠긴 메모를 되살릴 수 없습니다."
             });
             if (a == null) return null;
-            if (!/^\d{4}$/.test(a)) {
-                toast("숫자 4자리로 입력하세요");
+            if (a.length < 8 || !/\d/.test(a) || !/\D/.test(a)) {
+                toast("영문과 숫자를 섞어 8자리 이상 입력하세요");
                 return null;
             }
             const b = await askInput("한 번 더 입력하세요", {
                 secret: true,
-                max: 4,
-                ph: "숫자 4자리"
+                max: 64,
+                ph: "비밀번호 다시 입력"
             });
             if (b !== a) {
                 if (b != null) toast("두 번 입력한 값이 다릅니다");
@@ -3813,7 +3823,7 @@ svg .f { fill: currentColor; stroke: none; }
             if (b || e.target === $("#noteColorBg")) $("#noteColorBg").hidden = true;
         });
         function renderFolderPick() {
-            const row = (id, name) => `<button class="vsRow${noteDraft.folder === id ? " on" : ""}" data-f="${id}">${ICON_FOLDER}${esc(name)}</button>`;
+            const row = (id, name) => `<button class="vsRow${noteDraft.folder === id ? " on" : ""}" data-f="${esc(id)}">${ICON_FOLDER}${esc(name)}</button>`;
             $("#folderPickList").innerHTML = row("", "폴더 없음") + memoDb.folders.map(f => row(f.id, f.name)).join("") + '<button class="vsRow" id="folderPickAdd">+ 새 폴더</button>';
         }
         $("#noteFolderBtn").addEventListener("click", () => {
@@ -4117,7 +4127,7 @@ svg .f { fill: currentColor; stroke: none; }
                         const t = plain(it.h);
                         if (t.toLowerCase().includes(q)) {
                             const [y, m, d] = k.split("-").map(Number);
-                            html += `<button class="sr" data-day="${k}"><small>${y}년 ${m}월 ${d}일 ${DOWS[new Date(y, m - 1, d).getDay()]}요일</small><div>${markHit(t, q)}</div></button>`;
+                            html += `<button class="sr" data-day="${esc(k)}"><small>${y}년 ${m}월 ${d}일 ${DOWS[new Date(y, m - 1, d).getDay()]}요일</small><div>${markHit(t, q)}</div></button>`;
                         }
                     });
                 });
@@ -4125,7 +4135,7 @@ svg .f { fill: currentColor; stroke: none; }
                 const textOf = n => n.locked ? noteParts(n).title : `${n.title || ""}\n${plainBody(n.body)}`;
                 html = sortedNotes(liveNotes().filter(n => textOf(n).toLowerCase().includes(q))).map(n => {
                     const line = textOf(n).split("\n").find(l => l.toLowerCase().includes(q)) || "";
-                    return `<button class="sr" data-note="${n.id}"><small><i style="background:${colorOf(n.color).sw}"></i>${esc(noteParts(n).title)}</small><div>${markHit(line, q)}</div></button>`;
+                    return `<button class="sr" data-note="${esc(n.id)}"><small><i style="background:${colorOf(n.color).sw}"></i>${esc(noteParts(n).title)}</small><div>${markHit(line, q)}</div></button>`;
                 }).join("");
             }
             box.innerHTML = html || '<div class="srEmpty">찾는 내용이 없습니다.</div>';
@@ -4210,7 +4220,7 @@ svg .f { fill: currentColor; stroke: none; }
                 restorePick = "";
                 $("#restoreText").textContent = areaScope === "memo" ? "복원할 시점을 고르세요. 지금 메모가 그 시점의 내용으로 바뀌고, 바뀌기 직전 상태는 따로 남겨 둡니다." : "복원할 시점을 고르세요. 지금 일정이 그 시점의 내용으로 바뀌고, 바뀌기 직전 상태는 따로 남겨 둡니다.";
                 $("#restoreYes").disabled = true;
-                $("#restoreList").innerHTML = backups.length ? backups.map(b => `<button class="rp" data-rp="${b.id}"><b>${new Date(b.at).toLocaleString("ko-KR")}</b><span>${pointInfo(b, areaScope)}</span></button>`).join("") : '<p class="small muted">복원할 수 있는 시점이 없습니다.</p>';
+                $("#restoreList").innerHTML = backups.length ? backups.map(b => `<button class="rp" data-rp="${esc(b.id)}"><b>${new Date(b.at).toLocaleString("ko-KR")}</b><span>${pointInfo(b, areaScope)}</span></button>`).join("") : '<p class="small muted">복원할 수 있는 시점이 없습니다.</p>';
                 $("#restoreBg").hidden = false;
             } catch (e) {
                 toast("복원 시점을 불러오지 못했습니다. 인터넷 연결을 확인하세요");
@@ -4243,7 +4253,7 @@ svg .f { fill: currentColor; stroke: none; }
             $("#trashList").innerHTML = list.length ? list.map(n => {
                 const c = colorOf(n.color);
                 const left = Math.max(1, Math.ceil((n.trashed + TRASH_MS - Date.now()) / 864e5));
-                return `<div class="tr" style="--bar:${c.bar};--bg:${c.bg}"><div class="info"><b>${n.locked ? ICON_LOCK : ""}<em>${esc(noteParts(n).title) || "(제목 없음)"}</em></b><span>${left}일 뒤 완전히 삭제됩니다</span></div><button data-back="${n.id}">되살리기</button><button class="red" data-kill="${n.id}">완전 삭제</button></div>`;
+                return `<div class="tr" style="--bar:${c.bar};--bg:${c.bg}"><div class="info"><b>${n.locked ? ICON_LOCK : ""}<em>${esc(noteParts(n).title) || "(제목 없음)"}</em></b><span>${left}일 뒤 완전히 삭제됩니다</span></div><button data-back="${esc(n.id)}">되살리기</button><button class="red" data-kill="${esc(n.id)}">완전 삭제</button></div>`;
             }).join("") : '<div class="memoEmpty">휴지통이 비어 있습니다.</div>';
         }
         const hideTrash = () => {
