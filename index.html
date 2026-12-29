@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WtKLHvZ4AwBpa3bZJGhb338LQa/ltyaAx3JVkI8Z6wA='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-x82prFjIq7TcorGETg1Mp7LDrD1Y/h1+p6JsJu41kqo='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>바탕화면달력</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Nanum+Myeongjo:wght@400;700;800&family=Nanum+Pen+Script&family=Jua&display=swap">
@@ -67,10 +67,10 @@ svg .f { fill: currentColor; stroke: none; }
 }
 #monthView { background: var(--cbg); color: var(--cink); user-select: none; -webkit-user-select: none; }
 .ctop { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: calc(env(safe-area-inset-top) + 12px) 14px 10px; }
-#calSeg, #calNav { flex: none; display: flex; align-items: center; height: 40px; border-radius: 20px; padding: 3px; }
-#calSeg { background: var(--well); box-shadow: var(--wellSh); }
-#calSeg button { height: 34px; padding: 0 17px; border-radius: 17px; font-size: 16px; color: var(--csub); }
-#calSeg button.on { background: var(--up); box-shadow: var(--upSh); color: var(--cink); font-weight: 700; }
+#calSeg, #calNav, #dcSeg { flex: none; display: flex; align-items: center; height: 40px; border-radius: 20px; padding: 3px; }
+#calSeg, #dcSeg { background: var(--well); box-shadow: var(--wellSh); }
+#calSeg button, #dcSeg button { height: 34px; padding: 0 17px; border-radius: 17px; font-size: 16px; color: var(--csub); }
+#calSeg button.on, #dcSeg button.on { background: var(--up); box-shadow: var(--upSh); color: var(--cink); font-weight: 700; }
 #calNav { background: var(--up); box-shadow: var(--upSh); }
 #calNav button { height: 34px; min-width: 36px; display: grid; place-items: center; font-size: 16px; font-weight: 700; white-space: nowrap; }
 #calNav svg { width: 18px; height: 18px; color: var(--csub); }
@@ -124,6 +124,8 @@ svg .f { fill: currentColor; stroke: none; }
 #dayColorBg { position: fixed; inset: 0; z-index: 12; background: rgba(15,18,24,.45); display: flex; align-items: flex-end; }
 .dcSheet { width: 100%; padding: 16px 18px calc(env(safe-area-inset-bottom) + 24px); border-radius: 22px 22px 0 0; background: var(--cbg); color: var(--cink); }
 .dcSheet > b { display: block; margin-bottom: 12px; font-size: 17px; }
+#dcSeg button { flex: 1; }
+#dcHint { margin: 10px 2px 14px; font-size: 13px; color: var(--csub); }
 #dayColors { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px 8px; }
 #dayColors button { display: grid; justify-items: center; gap: 4px; font-size: 13px; color: var(--csub); }
 #dayColors u { width: 46px; height: 46px; border-radius: 13px; border: 1px solid rgba(120,130,145,.5); box-shadow: var(--upSh); }
@@ -409,7 +411,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
     <div id="card"></div>
   </div>
 </section>
-<div id="dayColorBg" hidden><div class="dcSheet"><b>메모장 색</b><div id="dayColors"></div></div></div>
+<div id="dayColorBg" hidden><div class="dcSheet"><b>메모장 색</b><div id="dcSeg"><button data-b="0" id="dcOne">이 날짜만</button><button data-b="1">기본 색</button></div><p id="dcHint"></p><div id="dayColors"></div></div></div>
 
 <!-- 메모 -->
 <section id="memoView" class="tabPage" hidden>
@@ -1932,7 +1934,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
     });
     (function() {
         const $ = s => document.querySelector(s);
-        const VERSION = "2.1.6";
+        const VERSION = "2.1.7";
         const LS = {
             get(k, d) {
                 try {
@@ -2026,9 +2028,14 @@ body.calTab #tabbar button.on { color: var(--cac); }
                         users: db.users
                     };
                 },
-                syncSettings: () => ({
-                    values: (db.settings || {})[p.user] || {}
-                }),
+                syncSettings: () => {
+                    const cur = (db.settings = db.settings || {})[p.user] = db.settings[p.user] || {};
+                    for (const k in p.values) if (!cur[k] || p.values[k].t > cur[k].t) cur[k] = p.values[k];
+                    save();
+                    return {
+                        values: cur
+                    };
+                },
                 deletedUsers: () => ({
                     deleted: (db.deleted || []).map(u => ({
                         ...u,
@@ -2124,11 +2131,13 @@ body.calTab #tabbar button.on { color: var(--cac); }
             m: now.getMonth() + 1
         };
         let dayKey = null;
+        let dayColors = {};
         const loadData = () => {
             data = LS.get("dc_data_" + userId, {
                 days: {}
             });
             korcal.setCustom(LS.get("dc_custom_" + userId, ""));
+            loadDayColors();
             loadMemos();
         };
         const saveData = () => LS.set("dc_data_" + userId, data);
@@ -2177,10 +2186,11 @@ body.calTab #tabbar button.on { color: var(--cac); }
                     try {
                         const sv = (await server.call("syncSettings", {
                             user: uid,
-                            values: {},
+                            values: dayColors,
                             skipBig: true
                         })).values;
                         if (uid === userId) {
+                            takeDayColors(sv);
                             const before = LS.get("dc_custom_" + uid, "");
                             const custom = sv && sv.customDays && sv.customDays.v || "";
                             LS.set("dc_custom_" + uid, custom);
@@ -2441,6 +2451,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
                 d: r.classList.contains("done")
             }));
             paintDayHead();
+            paintDayColor();
         }
         function collect() {
             return [ ...document.querySelectorAll("#card .row") ].map(r => ({
@@ -2613,13 +2624,55 @@ body.calTab #tabbar button.on { color: var(--cac); }
                 if (!editRow) e.preventDefault();
             });
         })();
+        const colorKey = key => "dayColor_" + key.replace(/-/g, "_");
+        const colorVal = k => dayColors[k] && dayColors[k].v || "";
+        let colorBase = false;
+        function loadDayColors() {
+            dayColors = LS.get("dc_day_colors_" + userId, {});
+            const old = LS.get("dc_day_color", "");
+            if (old && !dayColors.dayColor) dayColors.dayColor = {
+                v: old,
+                t: 1
+            };
+        }
+        function setDayColor(k, v) {
+            dayColors[k] = {
+                v: v,
+                t: Date.now()
+            };
+            LS.set("dc_day_colors_" + userId, dayColors);
+            paintDayColor();
+            sync();
+        }
+        function takeDayColors(values) {
+            let changed = false;
+            Object.keys(values || {}).forEach(k => {
+                const v = values[k];
+                if (!/^dayColor(_\d{4}_\d\d_\d\d)?$/.test(k) || !v || !((v.t || 0) > ((dayColors[k] || {}).t || 0))) return;
+                dayColors[k] = {
+                    v: String(v.v || ""),
+                    t: v.t
+                };
+                changed = true;
+            });
+            if (changed) {
+                LS.set("dc_day_colors_" + userId, dayColors);
+                paintDayColor();
+            }
+        }
         function paintDayColor() {
-            const c = colorOf(LS.get("dc_day_color", "yellow")), st = document.documentElement.style;
+            const own = colorVal(colorKey(dayKey)), base = colorVal("dayColor") || "yellow";
+            const c = colorOf(own || base), st = document.documentElement.style;
             st.setProperty("--dsw", c.sw);
             st.setProperty("--dbg", c.bg);
             st.setProperty("--dln", c.line);
             st.setProperty("--dfg", c.fg || "#1d2433");
-            $("#dayColors").innerHTML = NOTE_COLORS.map(x => `<button data-c="${x.k}"${x === c ? ' class="on"' : ""}><u style="background:${x.sw}"></u>${x.n}</button>`).join("");
+            const cur = colorBase ? base : own;
+            const tile = (k, name, sw) => `<button data-c="${k}"${k === cur ? ' class="on"' : ""}><u style="background:${sw}"></u>${name}</button>`;
+            $("#dayColors").innerHTML = NOTE_COLORS.map(x => tile(x.k, x.n, x.sw)).join("") + (colorBase ? "" : tile("", "기본 색", colorOf(base).sw));
+            document.querySelectorAll("#dcSeg button").forEach(b => b.classList.toggle("on", b.dataset.b === "1" === colorBase));
+            $("#dcOne").textContent = `${$("#dayTitle").textContent}만`;
+            $("#dcHint").textContent = colorBase ? "색을 따로 고르지 않은 모든 날짜에 쓰는 색입니다." : "이 날짜의 메모장 색만 바뀝니다.";
         }
         const hideDayColor = () => {
             $("#dayColorBg").hidden = true;
@@ -2627,14 +2680,20 @@ body.calTab #tabbar button.on { color: var(--cac); }
         $("#dayColorBtn").addEventListener("click", () => {
             endEdit(true);
             if (!inLayer()) pushLayer();
+            colorBase = false;
+            paintDayColor();
             $("#dayColorBg").hidden = false;
+        });
+        $("#dcSeg").addEventListener("click", e => {
+            const b = e.target.closest("button");
+            if (b) {
+                colorBase = b.dataset.b === "1";
+                paintDayColor();
+            }
         });
         $("#dayColorBg").addEventListener("click", e => {
             const b = e.target.closest("#dayColors button");
-            if (b) {
-                LS.set("dc_day_color", b.dataset.c);
-                paintDayColor();
-            }
+            if (b) setDayColor(colorBase ? "dayColor" : colorKey(dayKey), b.dataset.c);
             if (b || e.target === $("#dayColorBg")) goBack(hideDayColor);
         });
         const darkMode = window.matchMedia("(prefers-color-scheme: dark)");
@@ -4514,7 +4573,6 @@ body.calTab #tabbar button.on { color: var(--cac); }
             });
         }
         loadData();
-        paintDayColor();
         paintBar();
         renderPages();
         renderUsers();
