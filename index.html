@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OEUuV713OCGs46fTAP4YEgkmzWDNiWG7GMMyqDKXal0='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-2jXcQ6QYxxV4fScfF2ugJDoFrn+k33HadFHr5EJ77wc='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>바탕화면달력</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Nanum+Myeongjo:wght@400;700;800&family=Nanum+Pen+Script&family=Jua&display=swap">
@@ -376,6 +376,12 @@ body.calTab #tabbar button.on { color: var(--cac); }
 
 /* 메모가 많을 때: 화면에 보이는 메모만 그림 */
 #memoList .nc { content-visibility: auto; contain-intrinsic-size: auto 120px; }
+/* 목록 보기: 컬러노트처럼 한 줄 높이를 넉넉하게, 제목은 두 줄까지. 메모가 많아도 줄이 눌리지 않게 함 */
+#memoList.list > .nc, #memoList.detail > .nc { flex: none; }
+#memoList.list { gap: 3.5px; }
+#memoList.list > .nc { height: 64px; padding: 0 12px 0 8px; border-left-width: 5px; contain-intrinsic-size: auto 64px; }
+.list .nc b { font-size: 20px; line-height: 1.32; }
+.list .nc b em { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
 </style>
 </head>
 <body class="calTab">
@@ -2130,7 +2136,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
     });
     (function() {
         const $ = s => document.querySelector(s);
-        const VERSION = "2.1.10";
+        const VERSION = "2.1.11";
         const LS = {
             get(k, d) {
                 try {
