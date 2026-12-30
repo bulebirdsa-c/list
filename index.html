@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-2jXcQ6QYxxV4fScfF2ugJDoFrn+k33HadFHr5EJ77wc='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8xsskSZfUj/eb+6dgAssYnCnsqs8QPXspCnQe1p6zcw='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>바탕화면달력</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Nanum+Myeongjo:wght@400;700;800&family=Nanum+Pen+Script&family=Jua&display=swap">
@@ -2136,7 +2136,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
     });
     (function() {
         const $ = s => document.querySelector(s);
-        const VERSION = "2.1.11";
+        const VERSION = "2.1.12";
         const LS = {
             get(k, d) {
                 try {
@@ -3536,7 +3536,30 @@ body.calTab #tabbar button.on { color: var(--cac); }
             if (installEvt) doInstall(); else showInstallBar(true);
         });
         showInstallBar();
-        if (isWebApp && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+        if (isWebApp && "serviceWorker" in navigator) navigator.serviceWorker.register("sw.js", {
+            updateViaCache: "none"
+        }).catch(() => {});
+        let updAt = Date.now();
+        async function checkUpdate() {
+            if (!isWebApp || !navigator.onLine || Date.now() - updAt < 6e4) return;
+            updAt = Date.now();
+            try {
+                const v = (/deskcal-([\d.]*\d)/.exec(await (await fetch("sw.js", {
+                    cache: "no-cache"
+                })).text()) || [])[1];
+                if (!v || v === VERSION) return;
+                const last = LS.get("dc_update_try", {});
+                if (last.v === v && Date.now() - last.at < 6e5) return;
+                if (syncing) await syncing;
+                const open = editRow || dragging || curNote || tab === "settings" || !$("#setup").hidden || !$("#picker").hidden || !$("#confirmBg").hidden || !$("#inputBg").hidden || !$("#trashView").hidden;
+                if (open || document.hidden) return;
+                LS.set("dc_update_try", {
+                    v: v,
+                    at: Date.now()
+                });
+                location.reload();
+            } catch (e) {}
+        }
         let tab = "cal";
         let areaScope = "cal";
         const TAB_VIEW = {
@@ -4943,6 +4966,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
                 selectDay(lastToday);
             }
             sync();
+            checkUpdate();
         });
         setInterval(() => {
             if (!document.hidden && !editRow && !dragging && $("#setup").hidden) sync();
