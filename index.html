@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-x82prFjIq7TcorGETg1Mp7LDrD1Y/h1+p6JsJu41kqo='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-s/cgQlPciafFj7YjeaSNrN3880NkNxIUqymn2kyRFiU='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>바탕화면달력</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Nanum+Myeongjo:wght@400;700;800&family=Nanum+Pen+Script&family=Jua&display=swap">
@@ -1934,7 +1934,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
     });
     (function() {
         const $ = s => document.querySelector(s);
-        const VERSION = "2.1.7";
+        const VERSION = "2.1.8";
         const LS = {
             get(k, d) {
                 try {
@@ -3066,6 +3066,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
             if (tab === "memo") renderMemos();
             if (tab === "settings") showBackupInfo();
             sync();
+            takeShared().then(showShared);
         }
         $("#userList").addEventListener("click", e => {
             const b = e.target.closest(".urow");
@@ -3209,6 +3210,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
             if (account && configured && navigator.onLine && !busy && !recent) {
                 LS.set("dc_silent_at", Date.now());
                 login(true);
+                return true;
             } else if (!account) {
                 showSetup(msg);
             }
@@ -3990,6 +3992,58 @@ body.calTab #tabbar button.on { color: var(--cac); }
             }
             showNote(n, false);
         }
+        function sharedNote(id, s) {
+            const clean = x => String(x || "").replace(/\r\n?/g, "\n").replace(/^\s*\n/, "").trimEnd();
+            const title = clean(s.title).replace(/\s+/g, " ").trim();
+            let text = clean(s.text);
+            if (s.url && !text.includes(s.url)) text += (text ? "\n" : "") + clean(s.url);
+            const lines = text.split("\n");
+            if (title && lines.length > 1 && lines[0].trim() === title) text = clean(lines.slice(1).join("\n"));
+            if (!title && !text.trim()) return null;
+            const t = s.at || Date.now();
+            return {
+                id: id,
+                title: title === text.trim() ? "" : title,
+                body: esc(text).replace(/\n/g, "<br>"),
+                color: "yellow",
+                folder: "",
+                locked: false,
+                c: t,
+                m: t,
+                u: t
+            };
+        }
+        async function takeShared() {
+            if (!userId || isPreview || !("caches" in window)) return;
+            try {
+                const box = await caches.open("deskcal-shared");
+                for (const req of await box.keys()) {
+                    const s = await (await box.match(req)).json();
+                    const id = "n" + req.url.split("shared-").pop();
+                    const n = sharedNote(id, s);
+                    if (n && !memoDb.notes.some(x => x.id === id) && !memoDb.del[id]) {
+                        memoDb.notes.push(n);
+                        LS.set("dc_memos_" + userId, memoForStore());
+                    }
+                    if (n) LS.set("dc_shared_show", id);
+                    await box.delete(req);
+                }
+            } catch (e) {
+                toast("보내기로 받은 글을 메모로 저장하지 못했습니다", 4e3);
+            }
+        }
+        function showShared() {
+            const id = LS.get("dc_shared_show", "");
+            if (!id || !userId) return;
+            LS.set("dc_shared_show", "");
+            const n = memoDb.notes.find(x => x.id === id);
+            if (!n) return;
+            if (curNote) commitNote();
+            showTab("memo");
+            showNote(n, false);
+            toast("새 메모로 저장했습니다");
+            if (tokenOk()) sync();
+        }
         function commitNote() {
             if (!curNote) return false;
             const n = curNote;
@@ -4540,6 +4594,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
         document.addEventListener("visibilitychange", () => {
             if (document.hidden) {
                 if (editRow) saveDay();
+                if (curNote && noteEditing) commitNote();
                 return;
             }
             if (lastToday !== todayKey() && !editRow && !dragging) {
@@ -4583,16 +4638,22 @@ body.calTab #tabbar button.on { color: var(--cac); }
                 try {
                     await afterLogin();
                 } catch (e) {}
+                await takeShared();
+                showShared();
                 return loadUsers();
             }
+            await takeShared();
             if (back && back.error) return showSetup(back.error);
             if (back) {
                 if (!tokenOk()) return showSetup("다시 로그인해 주세요.");
             }
             if (!account) return showSetup();
-            if (tokenOk()) return loadUsers();
+            if (tokenOk()) {
+                showShared();
+                return loadUsers();
+            }
             if (!userId && users.length) $("#picker").hidden = false;
-            renewLogin();
+            if (!renewLogin()) showShared();
         })();
     })();
 })();</script>
