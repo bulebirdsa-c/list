@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-s/cgQlPciafFj7YjeaSNrN3880NkNxIUqymn2kyRFiU='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OEUuV713OCGs46fTAP4YEgkmzWDNiWG7GMMyqDKXal0='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>바탕화면달력</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Nanum+Myeongjo:wght@400;700;800&family=Nanum+Pen+Script&family=Jua&display=swap">
@@ -373,6 +373,9 @@ body.calTab #tabbar button.on { color: var(--cac); }
 .grid .nc { --f: calc(4.35cqw - 1.9px); height: calc((100cqw - 8px) / 3); }
 .grid .nc b { font-size: calc(var(--f) * 1.1); line-height: 1.25; }
 .grid .nc p { flex: none; font-size: var(--f); line-height: 1.25; max-height: calc(var(--f) * 6.25); }
+
+/* 메모가 많을 때: 화면에 보이는 메모만 그림 */
+#memoList .nc { content-visibility: auto; contain-intrinsic-size: auto 120px; }
 </style>
 </head>
 <body class="calTab">
@@ -444,6 +447,11 @@ body.calTab #tabbar button.on { color: var(--cac); }
       <button id="restoreBtn" class="wide strong" style="margin:0">복원</button>
       <button id="archiveBtn" class="wide">메모 저장소</button>
       <p class="small muted" id="restoreDesc" style="margin:8px 0 0"></p>
+    </div>
+    <div class="setCard" id="cnCard">
+      <button id="cnBtn" class="wide" style="margin:0">컬러노트에서 가져오기</button>
+      <input id="cnFile" type="file" hidden>
+      <p class="small muted" style="margin:8px 0 0">컬러노트의 백업 파일(.backup)을 고르면 한 번에 가져옵니다.</p>
     </div>
     <div class="setCard" id="trashCard">
       <button id="trashBtn" class="wide" style="margin:0">메모 휴지통</button>
@@ -1926,6 +1934,194 @@ body.calTab #tabbar button.on { color: var(--cac); }
         };
     }();
     if (typeof module !== "undefined") module.exports = DRIVE_SYNC;
+    var COLORNOTE = function() {
+        function fail(code, msg) {
+            var e = new Error(msg);
+            e.code = code;
+            return e;
+        }
+        function md5(src) {
+            var len = (src.length + 8 >> 6 << 6) + 64, m = new Uint8Array(len), v = new DataView(m.buffer);
+            m.set(src);
+            m[src.length] = 128;
+            v.setUint32(len - 8, src.length * 8, true);
+            var S = [ [ 7, 12, 17, 22 ], [ 5, 9, 14, 20 ], [ 4, 11, 16, 23 ], [ 6, 10, 15, 21 ] ];
+            var h = [ 1732584193, 4023233417, 2562383102, 271733878 ];
+            for (var o = 0; o < len; o += 64) {
+                var a = h[0], b = h[1], c = h[2], d = h[3];
+                for (var i = 0; i < 64; i++) {
+                    var r = i >> 4, f, g;
+                    if (r === 0) {
+                        f = b & c | ~b & d;
+                        g = i;
+                    } else if (r === 1) {
+                        f = d & b | ~d & c;
+                        g = (5 * i + 1) % 16;
+                    } else if (r === 2) {
+                        f = b ^ c ^ d;
+                        g = (3 * i + 5) % 16;
+                    } else {
+                        f = c ^ (b | ~d);
+                        g = 7 * i % 16;
+                    }
+                    var x = a + f + Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) + v.getUint32(o + g * 4, true) >>> 0, s = S[r][i % 4];
+                    a = d;
+                    d = c;
+                    c = b;
+                    b = b + (x << s | x >>> 32 - s) >>> 0;
+                }
+                h = [ h[0] + a >>> 0, h[1] + b >>> 0, h[2] + c >>> 0, h[3] + d >>> 0 ];
+            }
+            var out = new Uint8Array(16), w = new DataView(out.buffer);
+            h.forEach(function(n, k) {
+                w.setUint32(k * 4, n, true);
+            });
+            return out;
+        }
+        function isBackup(u8) {
+            return u8.length > 44 && (u8.length - 28) % 16 === 0 && [ 0, 78, 0, 79, 0, 84, 0, 69 ].every(function(c, i) {
+                return u8[i] === c;
+            });
+        }
+        async function unzip(u8) {
+            try {
+                return new Uint8Array(await new Response(new Blob([ u8 ]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+            } catch (e) {
+                throw fail("damaged", "백업 파일이 손상되었습니다");
+            }
+        }
+        async function open(u8, password) {
+            if (!isBackup(u8)) throw fail("format", "컬러노트 백업 파일이 아닙니다");
+            var pw = password || "0000", salt = "ColorNote Fixed Salt";
+            var low = Array.from(pw + salt, function(c) {
+                return c.charCodeAt(0) & 255;
+            });
+            var tries = [ new Uint8Array(low) ];
+            if (/[^\x00-\x7f]/.test(pw)) tries.push((new TextEncoder).encode(pw + salt));
+            var plain = null;
+            for (var i = 0; i < tries.length && !plain; i++) {
+                try {
+                    var key = await crypto.subtle.importKey("raw", md5(tries[i]), "AES-CBC", false, [ "decrypt" ]);
+                    var p = new Uint8Array(await crypto.subtle.decrypt({
+                        name: "AES-CBC",
+                        iv: new Uint8Array(16)
+                    }, key, u8.subarray(28)));
+                    var zip = (p[0] & 15) === 8 && (p[0] << 8 | p[1]) % 31 === 0;
+                    if (zip) plain = await unzip(p); else if (p[0] === 0) plain = p;
+                } catch (e) {
+                    if (e.code === "damaged") throw e;
+                }
+            }
+            if (!plain) throw fail("password", "비밀번호가 맞지 않습니다");
+            return records(plain);
+        }
+        function records(p) {
+            var v = new DataView(p.buffer, p.byteOffset, p.byteLength), dec = new TextDecoder, out = [], i = 0;
+            try {
+                while (i < p.length) {
+                    var kind = v.getUint32(i), count = v.getUint32(i + 4);
+                    i += 8;
+                    for (var j = 0; j < count; j++) {
+                        var n = v.getUint32(i);
+                        if (i + 4 + n > p.length) throw 0;
+                        if (kind === 2) out.push(JSON.parse(dec.decode(p.subarray(i + 4, i + 4 + n))));
+                        i += 4 + n;
+                    }
+                }
+            } catch (e) {
+                throw fail("damaged", "백업 파일이 손상되었습니다");
+            }
+            return out;
+        }
+        var COLORS = [ "", "red", "orange", "yellow", "green", "blue", "purple", "black", "gray", "white" ];
+        function toNotes(list, esc, folder) {
+            var out = {
+                notes: [],
+                locked: 0,
+                calendar: 0
+            }, now = Date.now();
+            list.forEach(function(r) {
+                if (Number(r.active_state) !== 0 || Number(r.type) === 256) return;
+                if (Number(r.folder_id) === 16) {
+                    out.calendar++;
+                    return;
+                }
+                if (Number(r.encrypted)) {
+                    out.locked++;
+                    return;
+                }
+                var text = String(r.note || "").replace(/\r\n?/g, "\n").trimEnd(), title = String(r.title || "").replace(/\s+/g, " ").trim();
+                if (Number(r.type) === 16) text = text.replace(/^\[ \] ?/gm, "☐ ").replace(/^\[[Vv]\] ?/gm, "☑ ");
+                if (!title && !text.trim()) return;
+                var first = (text.split("\n").find(function(l) {
+                    return l.trim();
+                }) || "").replace(/\s+/g, " ").trim();
+                if (title && first.indexOf(title) === 0) title = "";
+                var c = Number(r.created_date) || now, m = Number(r.modified_date) || c;
+                out.notes.push({
+                    id: "cn" + String(r.uuid || r._id).replace(/[^A-Za-z0-9]/g, ""),
+                    title: title,
+                    body: esc(text).replace(/\n/g, "<br>"),
+                    color: COLORS[Number(r.color_index)] || "yellow",
+                    folder: folder,
+                    locked: false,
+                    c: c,
+                    m: m,
+                    u: now
+                });
+            });
+            return out;
+        }
+        function toDays(list, esc) {
+            var out = {
+                days: {},
+                count: 0,
+                locked: 0
+            };
+            var two = function(n) {
+                return String(n).padStart(2, "0");
+            };
+            list.filter(function(r) {
+                return Number(r.active_state) === 0 && Number(r.type) !== 256 && Number(r.folder_id) === 16;
+            }).sort(function(a, b) {
+                return (a.created_date || 0) - (b.created_date || 0);
+            }).forEach(function(r) {
+                var at = Number(r.reminder_date) > 0 ? Number(r.reminder_date) : Number(r.reminder_base);
+                if (!(at > 0)) return;
+                if (Number(r.encrypted)) {
+                    out.locked++;
+                    return;
+                }
+                var d = new Date(at), utc = at % 864e5 === 0;
+                var key = utc ? d.toISOString().slice(0, 10) : d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate());
+                var title = String(r.title || "").replace(/\s+/g, " ").trim();
+                var lines = String(r.note || "").split(/\r\n?|\n/).map(function(l) {
+                    return l.trim();
+                }).filter(Boolean);
+                if (title && !(lines[0] && lines[0].replace(/\s+/g, " ").indexOf(title) === 0)) lines.unshift(title);
+                var id = "cn" + String(r.uuid || r._id).replace(/[^A-Za-z0-9]/g, "").slice(0, 14), done = !!(Number(r.status) & 16);
+                lines.forEach(function(l, i) {
+                    var box = /^\[([ Vv])\] ?/.exec(l);
+                    if (box) l = l.slice(box[0].length).trim();
+                    if (!l) return;
+                    (out.days[key] = out.days[key] || []).push({
+                        id: i ? id + "_" + i : id,
+                        h: esc(l),
+                        d: done || !!box && box[1] !== " "
+                    });
+                    out.count++;
+                });
+            });
+            return out;
+        }
+        return {
+            toDays: toDays,
+            open: open,
+            isBackup: isBackup,
+            toNotes: toNotes,
+            md5: md5
+        };
+    }();
     window.addEventListener("error", e => {
         const box = document.getElementById("errBox");
         if (!box) return;
@@ -1934,7 +2130,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
     });
     (function() {
         const $ = s => document.querySelector(s);
-        const VERSION = "2.1.8";
+        const VERSION = "2.1.10";
         const LS = {
             get(k, d) {
                 try {
@@ -3539,9 +3735,18 @@ body.calTab #tabbar button.on { color: var(--cac); }
         }
         const savePrefs = () => LS.set("dc_memo_prefs", memoPrefs);
         const newNoteId = () => "n" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+        const PLAIN_ENT = {
+            "&amp;": "&",
+            "&lt;": "<",
+            "&gt;": ">",
+            "&quot;": '"',
+            "&nbsp;": " "
+        };
         const plainBody = h => {
+            h = h || "";
+            if (!/<(?!br>)|&(?!(?:amp|lt|gt|quot|nbsp);)|\r/.test(h)) return h.replace(/<br>/g, "\n").replace(/&(?:amp|lt|gt|quot|nbsp);/g, e => PLAIN_ENT[e]);
             const d = document.createElement("div");
-            d.innerHTML = sanitize(h || "").replace(/<br\s*\/?>/gi, "\n");
+            d.innerHTML = sanitize(h).replace(/<br\s*\/?>/gi, "\n");
             return d.textContent;
         };
         const noteParts = n => {
@@ -3579,7 +3784,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
         }
         function noteCard(n) {
             const c = colorOf(n.color), p = noteParts(n);
-            const body = n.locked ? '<span class="lockText">잠긴 메모</span>' : esc(p.rest);
+            const body = n.locked ? '<span class="lockText">잠긴 메모</span>' : esc(p.rest.slice(0, 600));
             return `<button class="nc" data-id="${esc(n.id)}" style="--bar:${c.bar};--bg:${c.bg}"><b>${n.locked ? ICON_LOCK : ""}<em>${esc(p.title) || "(제목 없음)"}</em></b><p>${body}</p><time>${fmtShort(n.m)}</time></button>`;
         }
         function renderMemos() {
@@ -4404,6 +4609,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
         $("#findNext").addEventListener("click", () => moveFind(1));
         $("#findClose").addEventListener("click", closeFind);
         const plain = h => {
+            if (!/[<&\r]/.test(h || "")) return h || "";
             const d = document.createElement("div");
             d.innerHTML = sanitize(h || "");
             return d.textContent;
@@ -4423,17 +4629,19 @@ body.calTab #tabbar button.on { color: var(--cac); }
                 box.innerHTML = `<div class="srEmpty">${where}에서 찾을 단어를 입력하세요.</div>`;
                 return;
             }
-            let html = "";
+            let html = "", hits = 0;
+            const MAX_HITS = 300;
             if (areaScope === "cal") {
                 Object.keys(data.days).sort().reverse().forEach(k => {
                     ((data.days[k] || {}).items || []).forEach(it => {
                         const t = plain(it.h);
-                        if (t.toLowerCase().includes(q)) {
+                        if (t.toLowerCase().includes(q) && ++hits <= MAX_HITS) {
                             const [y, m, d] = k.split("-").map(Number);
                             html += `<button class="sr" data-day="${esc(k)}"><small>${y}년 ${m}월 ${d}일 ${DOWS[new Date(y, m - 1, d).getDay()]}요일</small><div>${markHit(t, q)}</div></button>`;
                         }
                     });
                 });
+                if (hits > MAX_HITS) html += `<div class="srEmpty">모두 ${hits}개 중 최근 ${MAX_HITS}개입니다. 단어를 더 입력해 보세요.</div>`;
             } else {
                 const textOf = n => n.locked ? noteParts(n).title : `${n.title || ""}\n${plainBody(n.body)}`;
                 html = sortedNotes(liveNotes().filter(n => textOf(n).toLowerCase().includes(q))).map(n => {
@@ -4466,6 +4674,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
             $("#restoreBtn").textContent = memo ? "메모 복원" : "달력 복원";
             $("#restoreDesc").textContent = memo ? "복원 시점은 바뀐 내용이 있을 때 최대 3시간에 한 번 자동으로 만들어져 30일 동안 보관됩니다. 메모 복원은 메모만 되돌리고 일정은 그대로 둡니다." : "복원 시점은 바뀐 내용이 있을 때 최대 3시간에 한 번 자동으로 만들어져 30일 동안 보관됩니다. 달력 복원은 일정만 되돌리고 메모는 그대로 둡니다.";
             $("#archiveBtn").hidden = !memo;
+            $("#cnBtn").textContent = memo ? "컬러노트 메모 가져오기" : "컬러노트 일정 가져오기";
             $("#archiveBtn").textContent = `메모 저장소 (${liveNotes().filter(n => n.archived).length})`;
             $("#trashCard").hidden = !memo;
         }
@@ -4494,6 +4703,132 @@ body.calTab #tabbar button.on { color: var(--cac); }
                 LS.set("dc_point_sig_" + userId, sig);
             } catch (e) {}
             pointBusy = false;
+        }
+        const CN_FOLDER = "colornote";
+        $("#cnBtn").addEventListener("click", () => {
+            $("#cnFile").value = "";
+            $("#cnFile").click();
+        });
+        $("#cnFile").addEventListener("change", async () => {
+            const f = $("#cnFile").files[0];
+            if (!f || !userId) return;
+            try {
+                await importColorNote(new Uint8Array(await f.arrayBuffer()));
+            } catch (e) {
+                toast(e.code ? e.message : "컬러노트에서 가져오지 못했습니다", 5e3);
+            }
+        });
+        async function importColorNote(file) {
+            const area = areaScope;
+            let list = null, pw = "";
+            while (!list) {
+                try {
+                    list = await COLORNOTE.open(file, pw);
+                } catch (e) {
+                    if (e.code !== "password") throw e;
+                    if (pw) toast("비밀번호가 맞지 않습니다");
+                    pw = await askInput("컬러노트 비밀번호", {
+                        secret: true,
+                        max: 64,
+                        ph: "비밀번호",
+                        hint: "컬러노트에서 정한 비밀번호입니다. 백업 파일을 여는 데만 쓰고 저장하지 않습니다."
+                    });
+                    if (!pw) return;
+                }
+            }
+            if (area === "cal") return importColorNoteDays(list);
+            const uid = userId, got = COLORNOTE.toNotes(list, esc, CN_FOLDER);
+            const have = new Set(memoDb.notes.map(n => n.id));
+            const add = got.notes.filter(n => !have.has(n.id)), skip = got.notes.length - add.length;
+            if (!add.length) return toast(skip ? "이미 모두 가져온 메모입니다" : "가져올 메모가 없습니다", 4e3);
+            const info = [ '"컬러노트" 폴더에 넣습니다. 지금 있는 메모는 그대로 둡니다.' ];
+            if (skip) info.push(`이미 가져온 메모 ${skip}개는 건너뜁니다.`);
+            if (got.locked) info.push(`잠긴 메모 ${got.locked}개는 빼고 가져옵니다.`);
+            if (got.calendar) info.push(`컬러노트 달력에 넣은 일정 ${got.calendar}개는 달력에서 설정을 열어 따로 가져옵니다.`);
+            if (!await confirmBox(`메모 ${add.length}개를 가져올까요?`, info.join(" "), "가져오기") || uid !== userId) return;
+            toast("가져오는 중…", 2e4);
+            try {
+                await backupSave("before");
+            } catch (e) {
+                return toast("인터넷에 연결하고 다시 해 주세요 (되돌릴 수 있게 지금 메모를 먼저 저장합니다)", 5e3);
+            }
+            if (uid !== userId) return;
+            if (!memoDb.folders.some(x => x.id === CN_FOLDER)) memoDb.folders.push({
+                id: CN_FOLDER,
+                name: "컬러노트",
+                c: Date.now(),
+                u: Date.now()
+            });
+            const now = new Set(memoDb.notes.map(n => n.id)), t = Date.now();
+            add.forEach(n => {
+                if (!now.has(n.id)) {
+                    n.u = t;
+                    memoDb.notes.push(n);
+                }
+            });
+            saveMemos();
+            if (LS.get("dc_memos_" + uid, {
+                notes: []
+            }).notes.length !== memoDb.notes.length) toast("휴대폰 저장 공간이 모자랍니다. 앱을 닫지 말고 동기화가 끝날 때까지 기다리세요.", 8e3); else toast(`메모 ${add.length}개를 가져왔습니다`, 4e3);
+        }
+        async function importColorNoteDays(list) {
+            const uid = userId, got = COLORNOTE.toDays(list, esc);
+            const same = h => plain(h).replace(/\s+/g, "");
+            const fresh = key => {
+                const cur = DAY_MERGE.normalize(key, data.days[key]) || {
+                    items: [],
+                    t: 0,
+                    del: {}
+                };
+                const ids = new Set(cur.items.map(it => it.id)), texts = new Set(cur.items.map(it => same(it.h)));
+                return {
+                    cur: cur,
+                    add: got.days[key].filter(it => !ids.has(it.id) && !cur.del[it.id] && !texts.has(same(it.h)))
+                };
+            };
+            const keys = Object.keys(got.days).sort();
+            const total = keys.reduce((n, k) => n + fresh(k).add.length, 0), skip = got.count - total;
+            if (!total) return toast(got.count ? "이미 모두 가져온 일정입니다" : "가져올 일정이 없습니다", 4e3);
+            const info = [ `${keys[0].slice(0, 4)}년부터 ${keys[keys.length - 1].slice(0, 4)}년까지의 일정을 같은 날짜에 더합니다. 지금 있는 일정은 그대로 둡니다.` ];
+            if (skip) info.push(`이미 있는 일정 ${skip}개는 건너뜁니다.`);
+            if (got.locked) info.push(`잠긴 일정 ${got.locked}개는 빼고 가져옵니다.`);
+            if (!await confirmBox(`일정 ${total}개를 가져올까요?`, info.join(" "), "가져오기") || uid !== userId) return;
+            toast("가져오는 중…", 2e4);
+            try {
+                const r = await server.call("sync", {
+                    user: uid,
+                    days: data.days
+                });
+                if (uid !== userId) return;
+                for (const k in r.days) data.days[k] = DAY_MERGE.mergeDay(k, data.days[k], r.days[k]);
+                await backupSave("before");
+            } catch (e) {
+                return toast("인터넷에 연결하고 다시 해 주세요 (되돌릴 수 있게 지금 일정을 먼저 저장합니다)", 5e3);
+            }
+            if (uid !== userId) return;
+            const t = Date.now();
+            let n = 0;
+            keys.forEach(k => {
+                const {cur: cur, add: add} = fresh(k);
+                if (!add.length) return;
+                data.days[k] = {
+                    items: cur.items.concat(add.map(it => ({
+                        id: it.id,
+                        h: it.h,
+                        d: it.d,
+                        t: t
+                    }))),
+                    t: cur.t || t,
+                    del: cur.del
+                };
+                n += add.length;
+            });
+            saveData();
+            renderPages();
+            if (Object.keys(LS.get("dc_data_" + uid, {
+                days: {}
+            }).days).length !== Object.keys(data.days).length) toast("휴대폰 저장 공간이 모자랍니다. 앱을 닫지 말고 동기화가 끝날 때까지 기다리세요.", 8e3); else toast(`일정 ${n}개를 가져왔습니다`, 4e3);
+            sync();
         }
         async function restorePoint(id, area) {
             await sync();
