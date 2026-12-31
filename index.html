@@ -2,15 +2,15 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-8xsskSZfUj/eb+6dgAssYnCnsqs8QPXspCnQe1p6zcw='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Aeh6dJNh3EC7RDtBriyz0xiZjMu63/eBg99TV6pWpAg='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>바탕화면달력</title>
+<title>그마이지 calendar</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Nanum+Myeongjo:wght@400;700;800&family=Nanum+Pen+Script&family=Jua&display=swap">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#eef0f4">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="달력">
+<meta name="apple-mobile-web-app-title" content="그마이지 calendar">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -481,7 +481,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
       <div id="connInfo" class="small"></div>
       <button id="connBtn" class="wide">로그아웃</button>
       <button id="installBtn" class="wide" hidden>휴대폰 홈 화면에 설치하는 방법</button>
-      <p class="small muted">PC의 바탕화면 달력과 같은 사용자를 고르면 같은 일정이 보입니다.<br>버전 <span id="ver"></span></p>
+      <p class="small muted">PC의 그마이지 calendar와 같은 사용자를 고르면 같은 일정이 보입니다.<br>버전 <span id="ver"></span></p>
     </div>
   </div>
 </section>
@@ -611,7 +611,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
 <div id="setup" hidden>
   <div class="pbox">
     <div class="ptitle">구글 계정으로 시작</div>
-    <p class="small muted">PC의 바탕화면 달력과 <b>같은 구글 계정</b>으로 로그인하세요. 일정은 내 구글 드라이브(이 앱만 쓰는 숨은 폴더)에 저장되어 PC와 함께 보입니다.</p>
+    <p class="small muted">PC의 그마이지 calendar와 <b>같은 구글 계정</b>으로 로그인하세요. 일정은 내 구글 드라이브(이 앱만 쓰는 숨은 폴더)에 저장되어 PC와 함께 보입니다.</p>
     <button id="loginBtn" class="wide google"><b>G</b> 구글로 로그인</button>
     <p id="setupMsg" class="small muted"></p>
     <button id="setupCancel" class="wide" hidden>로그인 없이 저장된 일정만 보기</button>
@@ -2136,7 +2136,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
     });
     (function() {
         const $ = s => document.querySelector(s);
-        const VERSION = "2.1.12";
+        const VERSION = "2.1.13";
         const LS = {
             get(k, d) {
                 try {

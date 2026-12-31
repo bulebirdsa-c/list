@@ -1,6 +1,6 @@
 // 휴대폰 앱 오프라인 실행용: 인터넷이 되면 항상 새 파일, 안 되면 마지막으로 받은 파일
 // 서버(script.google.com) 호출은 건드리지 않음 — 같은 주소(앱 파일)만 저장
-const CACHE = 'deskcal-2.1.12';
+const CACHE = 'deskcal-2.1.13';
 const SHARED = 'deskcal-shared'; // 다른 앱의 '보내기'로 받은 글을 앱이 메모로 옮길 때까지 잠깐 두는 곳 (app.js 와 같은 이름)
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
