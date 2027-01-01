@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-Aeh6dJNh3EC7RDtBriyz0xiZjMu63/eBg99TV6pWpAg='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-PCTIzNVC1buhXdMQButCD3STNzKCpFHT6LgDHb1UHYE='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://oauth2.googleapis.com https://script.google.com https://script.googleusercontent.com; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>그마이지 calendar</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Nanum+Myeongjo:wght@400;700;800&family=Nanum+Pen+Script&family=Jua&display=swap">
@@ -291,6 +291,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
 .sr small { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #7d8590; margin-bottom: 2px; }
 .sr small i { width: 10px; height: 10px; flex: none; }
 .sr div { font-size: 16.500px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+::highlight(search-hit) { background-color: #ffee00; color: #111; }
 .sr mark { background: #fff176; color: inherit; }
 .srEmpty { text-align: center; color: #7d8590; padding: 70px 16px; line-height: 1.7; }
 
@@ -2136,7 +2137,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
     });
     (function() {
         const $ = s => document.querySelector(s);
-        const VERSION = "2.1.13";
+        const VERSION = "2.1.17";
         const LS = {
             get(k, d) {
                 try {
@@ -2491,6 +2492,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
         }
         function selectDay(key) {
             endEdit();
+            clearHits();
             dayKey = key;
             const d = dateOf(key);
             ym = {
@@ -2640,6 +2642,56 @@ body.calTab #tabbar button.on { color: var(--cac); }
             $("#addRowBtn").hidden = !!editRow;
             $("#doneEditBtn").hidden = !editRow;
         }
+        function paintHits(roots, q) {
+            if (!window.CSS || !CSS.highlights || !window.Highlight) return [];
+            CSS.highlights.delete("search-hit");
+            const ranges = [];
+            if (q) roots.forEach(root => {
+                const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT), parts = [];
+                let text = "";
+                while (w.nextNode()) {
+                    const n = w.currentNode;
+                    if (n.nodeType === 3) {
+                        parts.push({
+                            n: n,
+                            at: text.length
+                        });
+                        text += n.nodeValue;
+                    } else if (n.nodeName === "BR") text += "\n";
+                }
+                const low = text.toLowerCase();
+                const spot = (i, end) => {
+                    const x = parts.filter(v => end ? v.at < i : v.at <= i).pop();
+                    return [ x.n, Math.min(i - x.at, x.n.length) ];
+                };
+                for (let i = low.indexOf(q); i >= 0; i = low.indexOf(q, i + q.length)) {
+                    const r = document.createRange();
+                    r.setStart(...spot(i, false));
+                    r.setEnd(...spot(i + q.length, true));
+                    ranges.push(r);
+                }
+            });
+            if (ranges.length) CSS.highlights.set("search-hit", new Highlight(...ranges));
+            return ranges;
+        }
+        function showHit(box, r) {
+            const b = box.getBoundingClientRect(), h = r.getBoundingClientRect();
+            if (h.top < b.top || h.bottom > b.bottom) box.scrollTop += h.top - b.top - b.height / 3;
+        }
+        let dayHit = null;
+        function paintDayHit() {
+            const card = $("#card");
+            if (!dayHit || dayHit.key !== dayKey || !card.offsetHeight) return;
+            const r = paintHits([ ...card.querySelectorAll(".txt") ], dayHit.q);
+            if (r[0] && !dayHit.shown) {
+                dayHit.shown = true;
+                showHit(card, r[0]);
+            }
+        }
+        function clearHits() {
+            dayHit = null;
+            paintHits([], "");
+        }
         function renderDay() {
             const card = $("#card");
             const items = (DAY_MERGE.normalize(dayKey, data.days[dayKey]) || {
@@ -2654,6 +2706,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
             }));
             paintDayHead();
             paintDayColor();
+            paintDayHit();
         }
         function collect() {
             return [ ...document.querySelectorAll("#card .row") ].map(r => ({
@@ -2685,6 +2738,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
         }
         function startEdit(row, pt) {
             if (editRow === row) return;
+            clearHits();
             const was = editRow;
             editRow = row;
             if (was) was.querySelector(".txt").contentEditable = "false"; else {
@@ -4133,6 +4187,7 @@ body.calTab #tabbar button.on { color: var(--cac); }
             if (curNote && !noteEditing) $("#noteC").textContent = timeAgo(curNote.m);
         }, 1e3);
         function renderRead() {
+            paintHits([], "");
             const r = $("#noteRead");
             r.innerHTML = sanitize(curNote.body || "");
             linkifyEl(r);
@@ -4680,14 +4735,28 @@ body.calTab #tabbar button.on { color: var(--cac); }
             }
             box.innerHTML = html || '<div class="srEmpty">찾는 내용이 없습니다.</div>';
         }
+        async function openFoundNote(id, q) {
+            await openNote(id);
+            if (!curNote || curNote.id !== id || noteEditing) return;
+            clearHits();
+            const body = $("#noteRead"), box = $("#noteScroll");
+            const r = paintHits([ $("#noteTitle"), body ], q).find(x => body.contains(x.startContainer));
+            box.scrollTop = 0;
+            if (r) showHit(box, r);
+        }
         $("#searchInput").addEventListener("input", renderSearch);
         $("#searchResult").addEventListener("click", e => {
             const d = e.target.closest("[data-day]"), n = e.target.closest("[data-note]");
+            const q = $("#searchInput").value.trim().toLowerCase();
             if (d) {
                 selectDay(d.dataset.day);
+                dayHit = {
+                    key: d.dataset.day,
+                    q: q
+                };
                 showTab("cal");
             }
-            if (n) openNote(n.dataset.note);
+            if (n) openFoundNote(n.dataset.note, q);
         });
         function showBackupInfo() {
             $("#trashBtn").textContent = `메모 휴지통 (${memoDb.notes.filter(n => n.trashed).length})`;
